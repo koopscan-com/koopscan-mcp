@@ -3,7 +3,7 @@
   "name": "com.koopscan/mcp",
   "title": "Koopscan",
   "description": "Dutch address data for AI assistants: BAG building facts, energy labels, reviewed crime signals.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "websiteUrl": "https://koopscan.com/en/mcp",
   "repository": {
     "url": "https://github.com/koopscan-com/koopscan-mcp",

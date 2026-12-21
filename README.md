@@ -58,16 +58,40 @@ Config file: [`configs/claude-code.sh`](configs/claude-code.sh)
 
 ### Claude Skill (optional)
 
-[`skill/SKILL.md`](skill/SKILL.md) tells Claude when to call which tool and how to report the answer. "Not covered" is reported as not monitored, never as safe. The last review date is quoted, and the disclaimer is always shown. Worked transcripts are in [`skill/examples/`](skill/examples/).
+[`skill/SKILL.md`](skill/SKILL.md) tells Claude when to call which tool and how to report the answer. "Not covered" is reported as not monitored, never as safe. A rule that came back `unknown` is never reported as a fail. The last review date is quoted, and the disclaimer is always shown. Worked transcripts are in [`skill/examples/`](skill/examples/).
 
 ## Tools
 
 | Tool | What it returns | Example question |
 |---|---|---|
-| `lookup_address` | The resolved address, BAG building facts (construction year, units), the registered energy label, school counts for the neighbourhood or postcode area, and a crime-signal summary for the postcode. It also returns links to the Koopscan neighbourhood page and the free VvE and building risk scan, plus a `provenance` block. | "What should I know about Kratonkade 400 in Rotterdam before I make an offer?" |
+| `lookup_address` | The resolved address, BAG building facts (construction year, units), the registered energy label, school counts for the neighbourhood or postcode area, and a crime-signal summary for the postcode. It also returns links to the Koopscan neighbourhood page and the free VvE and building risk scan, a `provenance` block, and a `dossier` that judges the address against the buyer's own `rules`. | "What should I know about Kratonkade 400 in Rotterdam before I make an offer?" |
 | `crime_sources` | The news articles behind the crime signals for a postcode: date, category, headline, source and link, newest first. | "Which news articles are behind the crime signals for 3512?" |
 
 Both tools take `language` (`nl` or `en`). They are read-only. Response schemas are in [`schema/`](schema/), and real responses are in [`examples/`](examples/).
+
+### Rules and the dossier
+
+`lookup_address` takes an optional `rules` object with the buyer's own thresholds. Every key is optional; unknown keys are rejected.
+
+| Rule | Type | Meaning |
+|---|---|---|
+| `energy_label_min` | `A` to `G` | The lowest energy label the buyer accepts |
+| `no_erfpacht` | boolean | The buyer does not want ground lease (erfpacht) |
+| `no_foundation_risk` | boolean | The buyer does not want foundation risk |
+| `min_area_m2` | integer, 10 or more | Minimum floor area |
+| `min_build_year` | integer, 1800 or more | Earliest construction year |
+| `actor` | `buyer` (default), `aankoopmakelaar` or `taxateur` | Who is asking |
+
+Example arguments: `{"address": "Kratonkade 400 Rotterdam", "language": "en", "rules": {"energy_label_min": "B", "no_erfpacht": true, "min_area_m2": 100}}`
+
+The rules are judged against the public facts and returned in `dossier`:
+
+- `stage` and `verdict` (`shortlist`, `skip` or `need_info`).
+- `passes`, `fails` and `unknown`: one result per rule, with the fact behind it and a `source_url` when there is one. `unknown` means the fact could not be established. It is never a fail.
+- `missing` (documents still needed), `vve_profile`, `deadlines` and `next_action` (who should do what, with a draft message).
+- `dossier_url`: a secret link to the dossier page. Show it only to the buyer.
+
+Without `rules`, every rule is `unknown` and the verdict is `need_info`. `dossier` is `null` when the address was not unique or the dossier service did not answer; the rest of the response is still valid.
 
 ## Example
 
@@ -80,14 +104,14 @@ The assistant calls `lookup_address` with `{"address": "Kratonkade 400 Rotterdam
   "status": "ok",
   "building": { "bouwjaar": 2023, "total_units": 25, "residential_units": 24, "source": "BAG (Kadaster)" },
   "energy_label": { "status": "registered", "label": "A++", "valid_until": "2033-10-13", "source": "EP-Online (RVO)" },
-  "crime": { "coverage": "covered", "match_level": "city", "lookback_months": 24, "total": 52, "disclaimer": "…" },
+  "crime": { "coverage": "covered", "match_level": "pc4", "postcode_used": "3024", "lookback_months": 24, "total": 1, "disclaimer": "…" },
   "schools": { "area": { "level": "buurt", "name": "Schiemond" }, "counts": { "primary": 6, "secondary": 4 } },
   "links": { "scan_url": "https://koopscan.com/en/scan?…#address=…", "blog_url": "https://koopscan.com/en/blog/schiemond-rotterdam?…" },
-  "provenance": { "last_review": "2026-10-09", "details_url": "https://koopscan.com/en/data" }
+  "provenance": { "last_review": "2026-12-20", "details_url": "https://koopscan.com/en/data" }
 }
 ```
 
-**A good answer** gives the facts with their sources: built in 2023 (BAG), 24 homes in the building, energy label A++ valid until 2033 (EP-Online). It says that no crime reports exist for this address or postcode, and that the 52 signals in the last 24 months are city-wide counts for Rotterdam. It quotes the last review date and shows the disclaimer. Finally, it offers the neighbourhood page and the free pre-purchase scan.
+**A good answer** gives the facts with their sources: built in 2023 (BAG), 24 homes in the building, energy label A++ valid until 2033 (EP-Online). It says that there is 1 reviewed crime signal (a burglary) in the last 24 months for the 4-digit postcode area 3024, not for this address alone. It quotes the last review date and shows the disclaimer. Finally, it offers the neighbourhood page and the free pre-purchase scan.
 
 ## Coverage and limits
 
@@ -128,7 +152,7 @@ No. `not_covered` means Koopscan does not monitor that city. It says nothing abo
 
 ### What is stored about my lookups?
 
-The address, full postcode, house number, coordinates and IP address are never stored. Each tool call leaves one anonymous row, with geography no finer than the four digits of the postcode. Details are under [Data and privacy](#data-and-privacy).
+Each tool call leaves one anonymous row, with geography no finer than the four digits of the postcode. The address, full postcode, house number, coordinates and IP address are never stored or logged in that row. A successful lookup also creates a dossier: the resolved address and the public register data are kept under a secret link, without your rules or your IP address. A dossier nobody links to an email address is removed after 90 days. Details are under [Data and privacy](#data-and-privacy).
 
 ### Is the server open source?
 
@@ -186,7 +210,7 @@ Nee. `not_covered` betekent dat Koopscan die plaats niet volgt. Het betekent noo
 
 ## Data and privacy
 
-One anonymous row is stored per tool call. It holds the month, the tool and its outcome, the client app name, coarse geography down to the four digits of the postcode, and yes/no flags and counts about what was found. Never stored or logged: the address, the full postcode, the house number, coordinates or your IP address. Analytics use a hash of the IP address with a salt that changes every day and is never saved. Rate limiting keeps IP addresses in memory only. The address itself is sent only to PDOK, the Kadaster (BAG) and RVO (EP-Online) to look it up, and is kept in memory for up to a day to cache the answer. The [setup page](https://koopscan.com/en/mcp) lists every stored field.
+One anonymous row is stored per tool call. It holds the month, the tool and its outcome, the client app name, coarse geography down to the four digits of the postcode, and yes/no flags and counts about what was found. Never stored or logged in this row: the address, the full postcode, the house number, coordinates or your IP address. Analytics use a hash of the IP address with a salt that changes every day and is never saved. Rate limiting keeps IP addresses in memory only. The address itself is sent only to PDOK, the Kadaster (BAG) and RVO (EP-Online) to look it up, and is kept in memory for up to a day to cache the answer. A successful lookup also creates a dossier (the `dossier` field): the resolved address and the public register data are kept under a secret link so that link keeps working. Your rules and your IP address are not stored in it. A dossier nobody links to an email address is removed after 90 days. The [setup page](https://koopscan.com/en/mcp) lists every stored field.
 
 ## Disclaimer
 
