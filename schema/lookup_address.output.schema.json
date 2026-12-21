@@ -86,9 +86,21 @@
       "default": null
     },
     "server_version": {
-      "default": "0.7.0",
+      "default": "0.8.0",
       "title": "Server Version",
       "type": "string"
+    },
+    "dossier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DossierOut"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The address's dossier from the Koopscan API (stage, verdict against the caller's rules, what is missing, next action, secret dossier link). Null when the address was not unique or the API did not answer."
     }
   },
   "required": [
@@ -358,6 +370,98 @@
       "title": "CrimeSummary",
       "type": "object"
     },
+    "DossierOut": {
+      "description": "The canonical dossier shape, as the app API returns it for this address.\n\nComputed against `rules` when given; with none, every rule is unknown and\nthe verdict is need_info. `unknown` is never folded into `fails`. Tolerant\nof fields a newer API adds.",
+      "properties": {
+        "stage": {
+          "enum": [
+            "screen",
+            "shortlist",
+            "pre_bid_check",
+            "bid_with_gaps",
+            "clean_before_cooling_off"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "shortlist",
+            "skip",
+            "need_info"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "passes": {
+          "items": {
+            "$ref": "#/$defs/RuleResultOut"
+          },
+          "title": "Passes",
+          "type": "array"
+        },
+        "fails": {
+          "items": {
+            "$ref": "#/$defs/RuleResultOut"
+          },
+          "title": "Fails",
+          "type": "array"
+        },
+        "unknown": {
+          "items": {
+            "$ref": "#/$defs/RuleResultOut"
+          },
+          "title": "Unknown",
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "vve_profile": {
+          "$ref": "#/$defs/VveProfileOut"
+        },
+        "deadlines": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Deadlines",
+          "type": "object"
+        },
+        "next_action": {
+          "$ref": "#/$defs/NextActionOut"
+        },
+        "dossier_url": {
+          "description": "Secret link to the dossier page; share it only with the buyer.",
+          "title": "Dossier Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "verdict",
+        "passes",
+        "fails",
+        "unknown",
+        "missing",
+        "vve_profile",
+        "deadlines",
+        "next_action",
+        "dossier_url"
+      ],
+      "title": "DossierOut",
+      "type": "object"
+    },
     "EnergyLabelOut": {
       "description": "The dwelling's registered energy label, from EP-Online (RVO).\n\n`status` is the field that matters. \"not_registered\" means RVO was asked\nand has no label for this dwelling — a finding, since a label is required\nat sale. The whole object being null means the lookup was not made, which\nis a different and much weaker statement. A client that treats them the\nsame will tell someone their home has no energy label on no evidence.",
       "properties": {
@@ -500,6 +604,34 @@
       "title": "Links",
       "type": "object"
     },
+    "NextActionOut": {
+      "properties": {
+        "who": {
+          "enum": [
+            "buyer",
+            "aankoopmakelaar",
+            "taxateur"
+          ],
+          "title": "Who",
+          "type": "string"
+        },
+        "do": {
+          "title": "Do",
+          "type": "string"
+        },
+        "draft": {
+          "title": "Draft",
+          "type": "string"
+        }
+      },
+      "required": [
+        "who",
+        "do",
+        "draft"
+      ],
+      "title": "NextActionOut",
+      "type": "object"
+    },
     "Provenance": {
       "description": "Who reviewed the crime signals and how much, from the published counters.json.\n\nAbsent (null) when the counters could not be fetched or validated — never zeros.",
       "properties": {
@@ -586,6 +718,46 @@
         "details_url"
       ],
       "title": "Provenance",
+      "type": "object"
+    },
+    "RuleResultOut": {
+      "properties": {
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "fact": {
+          "title": "Fact",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "rule",
+        "status",
+        "fact"
+      ],
+      "title": "RuleResultOut",
       "type": "object"
     },
     "SchoolArea": {
@@ -715,6 +887,66 @@
         "source"
       ],
       "title": "SchoolsOut",
+      "type": "object"
+    },
+    "VveProfileOut": {
+      "properties": {
+        "units": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Units"
+        },
+        "beheerder": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Beheerder"
+        },
+        "mjop": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mjop"
+        },
+        "type": {
+          "enum": [
+            "small_self_managed",
+            "managed",
+            "unknown",
+            "none"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "explanation"
+      ],
+      "title": "VveProfileOut",
       "type": "object"
     }
   },
